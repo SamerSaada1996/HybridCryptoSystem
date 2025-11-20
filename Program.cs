@@ -1,3 +1,4 @@
+using System;
 using System.Diagnostics;
 using System.Linq;
 using HybridCryptoSystem.AdaptiveLayer;
@@ -13,6 +14,10 @@ namespace HybridCryptoSystem
     {
         static void Main(string[] args)
         {
+            // ضمان دعم UTF-8 لتمثيل النصوص العربية عند الإدخال والإخراج
+            Console.OutputEncoding = System.Text.Encoding.UTF8;
+            Console.InputEncoding = System.Text.Encoding.UTF8;
+
             // نقطة الانطلاق للتجربة: تسجيل عنوان واضح في السجل
             Logger.Info("=== Hybrid Crypto Prototype ===");
 
@@ -71,8 +76,14 @@ namespace HybridCryptoSystem
                 }
                 Logger.Info($"Adaptive Decision: {decision}");
 
+                // السماح للمستخدم بإدخال الرسالة المراد تشفيرها
+                Console.Write("Enter message to encrypt (leave blank for default): ");
+                string? userInput = Console.ReadLine();
+                string testData = string.IsNullOrWhiteSpace(userInput)
+                    ? "This is a test message for encryption."
+                    : userInput;
+
                 // تجربة مقارنة ديناميكية لكل محرك تشفير متاح
-                string testData = "This is a test message for encryption.";
                 byte[] payload = System.Text.Encoding.UTF8.GetBytes(testData);
                 var enginesToTest = new[] { EngineType.AES, EngineType.ChaCha, EngineType.Hybrid };
 
