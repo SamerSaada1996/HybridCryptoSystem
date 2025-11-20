@@ -1,10 +1,11 @@
+using System.Diagnostics;
+using System.Linq;
 using HybridCryptoSystem.AdaptiveLayer;
 using HybridCryptoSystem.ChaosLayer;
 using HybridCryptoSystem.PQCLayer;
 using HybridCryptoSystem.QuantumLayer;
 using HybridCryptoSystem.SymmetricEngines;
 using HybridCryptoSystem.Utils;
-using Org.BouncyCastle.Ocsp;
 
 namespace HybridCryptoSystem
 {
@@ -70,39 +71,53 @@ namespace HybridCryptoSystem
                 }
                 Logger.Info($"Adaptive Decision: {decision}");
 
-                // اختيار محرك التشفير المتماثل المناسب
-                ICryptoEngine engine = decision.EngineType switch
-                {
-                    EngineType.AES => new AesEngine(),
-                    EngineType.ChaCha => new ChaChaEngine(),
-                    EngineType.Hybrid => new HybridEngine(),
-                    _ => throw new InvalidOperationException("Unsupported engine.")
-                };
-
-                // اشتقاق مفتاح نهائي بناءً على القرار (مثلاً طول المفتاح)
-                byte[] derivedKey = engine.DeriveKey(hybridKey, decision);
-
-                // في حال تفعيل Kyber، نقوم بتوليد سر مشترك وإضافته للمفتاح
-                if (decision.UseKyber)
-                {
-                    var kyber = new KyberWrapper();
-                    var (ciphertext, sharedSecret) = kyber.Encapsulate();
-                    Logger.Info("Kyber encapsulation done.");
-                    byte[] sessionKey = KeyCombiner.Combine(derivedKey, sharedSecret);
-                    derivedKey = sessionKey;
-                }
-
-                // تجربة بسيطة لتأكيد أن دورة التشفير / فك التشفير تعمل
+                // تجربة مقارنة ديناميكية لكل محرك تشفير متاح
                 string testData = "This is a test message for encryption.";
-                Logger.Info($"Plain text: {testData}");
-
                 byte[] payload = System.Text.Encoding.UTF8.GetBytes(testData);
-                byte[] encrypted = engine.Encrypt(payload, derivedKey);
-                Logger.Info($"Data encrypted ({encrypted.Length} bytes).");
-                Logger.Info($"Cipher (Base64): {Convert.ToBase64String(encrypted)}");
-                byte[] decrypted = engine.Decrypt(encrypted, derivedKey);
-                string decryptedText = System.Text.Encoding.UTF8.GetString(decrypted);
-                Logger.Info($"Decrypted text: {decryptedText}");
+                var enginesToTest = new[] { EngineType.AES, EngineType.ChaCha, EngineType.Hybrid };
+
+                foreach (var engineType in enginesToTest)
+                {
+                    // نستخدم القرار التكيفي كأساس مع تبديل نوع المحرك
+                    var engineDecision = decision with { EngineType = engineType };
+                    ICryptoEngine engine = engineType switch
+                    {
+                        EngineType.AES => new AesEngine(),
+                        EngineType.ChaCha => new ChaChaEngine(),
+                        EngineType.Hybrid => new HybridEngine(),
+                        _ => throw new InvalidOperationException("Unsupported engine.")
+                    };
+
+                    // اشتقاق مفتاح نهائي بناءً على القرار (مثلاً طول المفتاح)
+                    byte[] derivedKey = engine.DeriveKey(hybridKey, engineDecision);
+
+                    // في حال تفعيل Kyber، نقوم بتوليد سر مشترك وإضافته للمفتاح
+                    if (engineDecision.UseKyber)
+                    {
+                        var kyber = new KyberWrapper();
+                        var (ciphertext, sharedSecret) = kyber.Encapsulate();
+                        Logger.Info("Kyber encapsulation done.");
+                        byte[] sessionKey = KeyCombiner.Combine(derivedKey, sharedSecret);
+                        derivedKey = sessionKey;
+                    }
+
+                    Logger.Info($"[{engineType}] Plain text: {testData}");
+
+                    var encryptWatch = Stopwatch.StartNew();
+                    byte[] encrypted = engine.Encrypt(payload, derivedKey);
+                    encryptWatch.Stop();
+                    Logger.Info($"[{engineType}] Cipher (Base64): {Convert.ToBase64String(encrypted)}");
+
+                    var decryptWatch = Stopwatch.StartNew();
+                    byte[] decrypted = engine.Decrypt(encrypted, derivedKey);
+                    decryptWatch.Stop();
+                    string decryptedText = System.Text.Encoding.UTF8.GetString(decrypted);
+                    bool matches = payload.SequenceEqual(decrypted);
+
+                    Logger.Info($"[{engineType}] Decrypted text: {decryptedText}");
+                    Logger.Info($"[{engineType}] Encrypt={encryptWatch.ElapsedMilliseconds}ms | Decrypt={decryptWatch.ElapsedMilliseconds}ms | Match={matches}");
+                    Logger.Info($"[{engineType}] Cipher length={encrypted.Length} bytes");
+                }
 
                 Logger.Success("Encryption/Decryption completed successfully.");
             }

@@ -18,23 +18,28 @@ namespace HybridCryptoSystem.SymmetricEngines
             // استخدام ChaCha20Poly1305 من .NET 8
             byte[] nonce = RandomNumberGenerator.GetBytes(12);
             byte[] ciphertext = new byte[data.Length];
-            
+            byte[] tag = new byte[16]; // طول التوقيع في ChaCha20-Poly1305
+
             using var chacha = new ChaCha20Poly1305(key);
-            chacha.Encrypt(nonce, data, ciphertext, Array.Empty<byte>()); // لا نستخدم بيانات مرتبطة هنا
-            
-            // نلحق الـ nonce بالبداية لتستطيع جهة الاستقبال فك التشفير
-            return nonce.Concat(ciphertext).ToArray();
+            chacha.Encrypt(nonce, data, ciphertext, tag, Array.Empty<byte>()); // لا نستخدم بيانات مرتبطة هنا
+
+            // نلحق الـ nonce ثم النص المشفر ثم التوقيع للتأكد من سلامة البيانات عند فك التشفير
+            return nonce
+                .Concat(ciphertext)
+                .Concat(tag)
+                .ToArray();
         }
 
         public byte[] Decrypt(byte[] cipher, byte[] key)
         {
             byte[] nonce = cipher[..12];
-            byte[] data = cipher[12..];
+            byte[] tag = cipher[^16..];
+            byte[] data = cipher[12..^16];
             byte[] plaintext = new byte[data.Length];
-            
+
             using var chacha = new ChaCha20Poly1305(key);
-            chacha.Decrypt(nonce, data, plaintext, Array.Empty<byte>());
-            
+            chacha.Decrypt(nonce, data, tag, plaintext, Array.Empty<byte>());
+
             return plaintext;
         }
     }
