@@ -4,6 +4,7 @@ using HybridCryptoSystem.PQCLayer;
 using HybridCryptoSystem.QuantumLayer;
 using HybridCryptoSystem.SymmetricEngines;
 using HybridCryptoSystem.Utils;
+using Org.BouncyCastle.Ocsp;
 
 namespace HybridCryptoSystem
 {
@@ -93,10 +94,12 @@ namespace HybridCryptoSystem
 
                 // تجربة بسيطة لتأكيد أن دورة التشفير / فك التشفير تعمل
                 string testData = "This is a test message for encryption.";
+                Logger.Info($"Plain text: {testData}");
+
                 byte[] payload = System.Text.Encoding.UTF8.GetBytes(testData);
                 byte[] encrypted = engine.Encrypt(payload, derivedKey);
                 Logger.Info($"Data encrypted ({encrypted.Length} bytes).");
-
+                Logger.Info($"Cipher (Base64): {Convert.ToBase64String(encrypted)}");
                 byte[] decrypted = engine.Decrypt(encrypted, derivedKey);
                 string decryptedText = System.Text.Encoding.UTF8.GetString(decrypted);
                 Logger.Info($"Decrypted text: {decryptedText}");
