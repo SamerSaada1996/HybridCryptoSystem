@@ -1,5 +1,7 @@
 using HybridCryptoSystem.AdaptiveLayer;
 using System.Runtime.InteropServices;
+using System.Net.NetworkInformation;
+using System.Diagnostics;
 
 namespace HybridCryptoSystem.Utils
 {
@@ -8,31 +10,73 @@ namespace HybridCryptoSystem.Utils
     /// </summary>
     public static class EnvironmentMonitor
     {
+        private static bool _toggle = false;
+
         public static SecurityContext GetCurrentContext()
         {
-            // 1. محاكاة قياس سرعة الشبكة (Throughput & Latency)
-            int measuredLatency = new Random().Next(20, 150); // بالملي ثانية
-            int measuredThroughput = new Random().Next(100, 900); // ميجابت/ثانية
+            _toggle = !_toggle; // التبديل بين حالتين في كل مرة تطلب فيها التشفير
 
-            // 2. تحديد قدرات الجهاز تلقائياً
-            var capability = GetDeviceCapability();
+            if (_toggle)
+            {
+                // سيناريو 1: تهديد عالي جداً (Critical)
+                Logger.Warning("!!! CRITICAL THREAT DETECTED BY MONITOR !!!");
+                return SecurityContext.FromInputs(
+                    throughputRequired: 100, 
+                    latencyTolerance: 10,  // لا يتحمل التأخير
+                    dataSensitivity: DataSensitivity.High,
+                    deviceCapability: DeviceCapability.HighPerformance,
+                    threatLevel: ThreatLevel.Critical,
+                    channelNoise: 0.01f,
+                    deviceCount: 2,
+                    historicalAttacks: 5
+                );
+            }
+            else
+            {
+                // سيناريو 2: حالة آمنة تماماً (Normal)
+                Logger.Success("System Status: Secure & Stable");
+                return SecurityContext.FromInputs(
+                    throughputRequired: 800,
+                    latencyTolerance: 150,
+                    dataSensitivity: DataSensitivity.Low,
+                    deviceCapability: DeviceCapability.Standard,
+                    threatLevel: ThreatLevel.Normal,
+                    channelNoise: 0.1f,
+                    deviceCount: 10,
+                    historicalAttacks: 0
+                );
+            }
+        }
 
-            // 3. محاكاة مستوى التهديد (يمكن ربطه بـ Firewall أو IDS)
-            var threat = GetCurrentThreatLevel();
+        private static (int Latency, int Throughput, bool IsSimulated) MeasureRealNetwork()
+        {
+            try
+            {
+                // محاولة Ping لقياس Latency حقيقي
+                using var ping = new Ping();
+                var reply = ping.Send("8.8.8.8", 1000); // مهلة ثانية واحدة
+                
+                if (reply.Status == IPStatus.Success)
+                {
+                    // قراءة سرعة بطاقة الشبكة النشطة (Mbps)
+                    var speed = NetworkInterface.GetAllNetworkInterfaces()
+                        .Where(nic => nic.OperationalStatus == OperationalStatus.Up)
+                        .Select(nic => nic.Speed / 1_000_000) // تحويل إلى Mbps
+                        .FirstOrDefault();
 
-            // 4. حساسية البيانات (يمكن تحديدها بناءً على نوع التطبيق أو المجلد)
-            var sensitivity = DataSensitivity.High; 
+                    return ((int)reply.RoundtripTime, (int)speed, false);
+                }
+            }
+            catch { /* تجاهل الخطأ للتبديل للمحاكي */ }
 
-            return SecurityContext.FromInputs(
-                throughputRequired: measuredThroughput,
-                latencyTolerance: measuredLatency,
-                dataSensitivity: sensitivity,
-                deviceCapability: capability,
-                threatLevel: threat,
-                channelNoise: (float)new Random().NextDouble() * 0.1f,
-                deviceCount: new Random().Next(1, 50),
-                historicalAttacks: new Random().Next(0, 5)
-            );
+            // التبديل للمحاكي في حال الفشل
+            return (new Random().Next(20, 150), new Random().Next(100, 900), true);
+        }
+
+        private static int GetDeviceCountOnNetwork()
+        {
+            // محاكاة سريعة لعدد الأجهزة، في تطبيق متقدم يمكن استخدام ARP Scan
+            return 5; 
         }
 
         private static DeviceCapability GetDeviceCapability()
