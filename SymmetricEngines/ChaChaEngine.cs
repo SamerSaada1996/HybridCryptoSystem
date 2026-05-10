@@ -7,10 +7,9 @@ namespace HybridCryptoSystem.SymmetricEngines
     {
         public byte[] DeriveKey(byte[] baseKey, AdaptiveDecision decision)
         {
-            // ChaCha20Poly1305 يحتاج 256 بت، لذا نستخدم SHA-256 ونقص حسب المطلوب
+            // ChaCha20Poly1305 تتطلب 32 بايت (256 بت) حصراً
             using var sha = SHA256.Create();
-            byte[] hash = sha.ComputeHash(baseKey);
-            return hash.Take(decision.KeyLength).ToArray();
+            return sha.ComputeHash(baseKey);
         }
 
         public byte[] Encrypt(byte[] data, byte[] key)

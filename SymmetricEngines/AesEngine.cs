@@ -7,10 +7,16 @@ namespace HybridCryptoSystem.SymmetricEngines
     {
         public byte[] DeriveKey(byte[] baseKey, AdaptiveDecision decision)
         {
-            // نستخدم SHA-512 ثم نقتطع الطول المطلوب حسب القرار
+            // AES تدعم 16 أو 24 أو 32 بايت حصراً
+            int validSize = decision.KeyLength switch {
+                <= 16 => 16,
+                <= 24 => 24,
+                _ => 32
+            };
+            
             using var sha = SHA512.Create();
             byte[] hash = sha.ComputeHash(baseKey);
-            return hash.Take(decision.KeyLength).ToArray();
+            return hash.Take(validSize).ToArray();
         }
 
         public byte[] Encrypt(byte[] data, byte[] key)

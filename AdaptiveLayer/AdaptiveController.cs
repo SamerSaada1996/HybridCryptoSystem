@@ -74,7 +74,6 @@ namespace HybridCryptoSystem.AdaptiveLayer
 
         private AdaptiveDecision ParseOutputs(IDisposableReadOnlyCollection<DisposableNamedOnnxValue> results)
         {
-            // استخراج القيم الفعلية من النموذج
             int engineType = 0; 
             int keyChoice = 0; 
             int chaosChoice = 1;
@@ -93,7 +92,7 @@ namespace HybridCryptoSystem.AdaptiveLayer
             return new AdaptiveDecision
             {
                 EngineType = (EngineType)engineType,
-                KeyLength = keyChoice switch { 0 => 32, 1 => 48, _ => 64 },
+                KeyLength = keyChoice switch { 0 => 16, 1 => 24, _ => 32 },
                 ChaosLayers = chaosChoice,
                 UseKyber = useKyber
             };
@@ -104,7 +103,7 @@ namespace HybridCryptoSystem.AdaptiveLayer
             return new AdaptiveDecision
             {
                 EngineType = context.Threat == ThreatLevel.Critical ? EngineType.Hybrid : EngineType.AES,
-                KeyLength = context.Sensitivity == DataSensitivity.High ? 64 : 32,
+                KeyLength = context.Sensitivity == DataSensitivity.High ? 32 : 16,
                 ChaosLayers = (int)context.Threat + 1,
                 UseKyber = context.Threat != ThreatLevel.Normal
             };

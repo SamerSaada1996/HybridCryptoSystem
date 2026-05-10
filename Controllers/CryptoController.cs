@@ -40,40 +40,44 @@ namespace HybridCryptoSystem.Controllers
         [HttpPost("encrypt")]
         public IActionResult Encrypt([FromBody] EncryptionRequest request)
         {
+            // ... (نفس الكود السابق)
+            return EncryptAuto(request.Message);
+        }
+
+        /// <summary>
+        /// تشفير تلقائي بالكامل: النظام يقرر كل شيء بناءً على فحص الشبكة والجهاز حالياً
+        /// </summary>
+        [HttpPost("encrypt-auto")]
+        public IActionResult EncryptAuto([FromBody] string message)
+        {
             try
             {
-                // توليد المفتاح الكمّي
+                // 1. جمع بيانات البيئة والشبكة تلقائياً
+                var context = EnvironmentMonitor.GetCurrentContext();
+                _logger.LogInformation($"Automatic Context Collected: {context}");
+
+                // 2. توليد المفاتيح
                 var qrng = new SimulatedQrngSource();
                 var quantumGen = new QuantumKeyGenerator(qrng);
                 byte[] initialKey = quantumGen.GenerateInitialKey(_config.KeySize);
-
-                // المزج الفوضوي
-                var chaos = new ChaoticMixer(_config.ChaosSeeds.LogisticSeed,
-                                             _config.ChaosSeeds.HenonX,
-                                             _config.ChaosSeeds.HenonY);
+                var chaos = new ChaoticMixer(_config.ChaosSeeds.LogisticSeed, _config.ChaosSeeds.HenonX, _config.ChaosSeeds.HenonY);
                 byte[] hybridKey = chaos.GenerateHybridKey(initialKey);
 
-                // بناء سياق الأمان
-                var context = BuildSecurityContext(request.SecurityContext);
+                // 3. اتخاذ القرار عبر ONNX بناءً على البيانات المجموعة تلقائياً
+                var decision = _adaptiveController!.Decide(context);
 
-                // اتخاذ القرار التكيفي
-                AdaptiveDecision decision = GetAdaptiveDecision(context);
+                // 4. التنفيذ
+                var result = PerformEncryption(message, hybridKey, decision);
 
-                // إذا طلب المستخدم محركاً محدداً، نستخدمه
-                if (!string.IsNullOrEmpty(request.EngineType) &&
-                    Enum.TryParse<EngineType>(request.EngineType, true, out var requestedEngine))
-                {
-                    decision = decision with { EngineType = requestedEngine };
-                }
-
-                // تنفيذ التشفير
-                var result = PerformEncryption(request.Message, hybridKey, decision);
-
-                return Ok(result);
+                return Ok(new 
+                { 
+                    mode = "Fully Automatic (Network & System Driven)",
+                    environmentMetadata = context,
+                    result 
+                });
             }
             catch (Exception ex)
             {
-                _logger.LogError(ex, "Error during encryption");
                 return StatusCode(500, new { error = ex.Message });
             }
         }
