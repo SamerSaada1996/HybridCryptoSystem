@@ -13,6 +13,7 @@ namespace HybridCryptoSystem.Controllers
 {
     /// <summary>
     /// Controller لعمليات التشفير وفك التشفير
+    /// Controller for encryption and decryption operations
     /// </summary>
     [ApiController]
     [Route("api/[controller]")]
@@ -28,6 +29,7 @@ namespace HybridCryptoSystem.Controllers
             _config = Config.Load("appsettings.json");
             
             // تحميل النموذج لمرة واحدة فقط
+            // Load the model only once
             if (_adaptiveController == null)
             {
                 _adaptiveController = new AdaptiveController(_config.AdaptiveModelPath);
@@ -36,16 +38,19 @@ namespace HybridCryptoSystem.Controllers
 
         /// <summary>
         /// تشفير نص باستخدام محرك محدد أو القرار التكيفي
+        /// Encrypt text using a specific engine or adaptive decision
         /// </summary>
         [HttpPost("encrypt")]
         public IActionResult Encrypt([FromBody] EncryptionRequest request)
         {
             // ... (نفس الكود السابق)
+            // ... (Same previous code)
             return EncryptAuto(request.Message);
         }
 
         /// <summary>
         /// تشفير تلقائي بالكامل: النظام يقرر كل شيء بناءً على فحص الشبكة والجهاز حالياً
+        /// Fully automatic encryption: system decides everything based on current network and device check
         /// </summary>
         [HttpPost("encrypt-auto")]
         public IActionResult EncryptAuto([FromBody] string message)
@@ -53,10 +58,12 @@ namespace HybridCryptoSystem.Controllers
             try
             {
                 // 1. جمع بيانات البيئة والشبكة تلقائياً
+                // 1. Automatically collect environment and network data
                 var context = EnvironmentMonitor.GetCurrentContext();
                 _logger.LogInformation($"Automatic Context Collected: {context}");
 
                 // 2. توليد المفاتيح
+                // 2. Generate keys
                 var qrng = new SimulatedQrngSource();
                 var quantumGen = new QuantumKeyGenerator(qrng);
                 byte[] initialKey = quantumGen.GenerateInitialKey(_config.KeySize);
@@ -64,9 +71,11 @@ namespace HybridCryptoSystem.Controllers
                 byte[] hybridKey = chaos.GenerateHybridKey(initialKey);
 
                 // 3. اتخاذ القرار عبر ONNX بناءً على البيانات المجموعة تلقائياً
+                // 3. Make decision via ONNX based on automatically collected data
                 var decision = _adaptiveController!.Decide(context);
 
                 // 4. التنفيذ
+                // 4. Execution
                 var result = PerformEncryption(message, hybridKey, decision);
 
                 return Ok(new 
@@ -84,6 +93,7 @@ namespace HybridCryptoSystem.Controllers
 
         /// <summary>
         /// مقارنة جميع المحركات على نفس النص
+        /// Compare all engines on the same text
         /// </summary>
         [HttpPost("compare")]
         public IActionResult Compare([FromBody] EncryptionRequest request)
@@ -91,23 +101,28 @@ namespace HybridCryptoSystem.Controllers
             try
             {
                 // توليد المفتاح الكمّي
+                // Generate quantum key
                 var qrng = new SimulatedQrngSource();
                 var quantumGen = new QuantumKeyGenerator(qrng);
                 byte[] initialKey = quantumGen.GenerateInitialKey(_config.KeySize);
 
                 // المزج الفوضوي
+                // Chaotic mixing
                 var chaos = new ChaoticMixer(_config.ChaosSeeds.LogisticSeed,
                                              _config.ChaosSeeds.HenonX,
                                              _config.ChaosSeeds.HenonY);
                 byte[] hybridKey = chaos.GenerateHybridKey(initialKey);
 
                 // بناء سياق الأمان
+                // Build security context
                 var context = BuildSecurityContext(request.SecurityContext);
 
                 // اتخاذ القرار التكيفي
+                // Make adaptive decision
                 AdaptiveDecision decision = GetAdaptiveDecision(context);
 
                 // تجربة كل محرك
+                // Test every engine
                 var results = new List<EncryptionResponse>();
                 var enginesToTest = new[] { EngineType.AES, EngineType.ChaCha, EngineType.Hybrid };
 
@@ -133,6 +148,7 @@ namespace HybridCryptoSystem.Controllers
 
         /// <summary>
         /// الحصول على معلومات حول النظام
+        /// Get information about the system
         /// </summary>
         [HttpGet("info")]
         public IActionResult GetInfo()
@@ -149,6 +165,7 @@ namespace HybridCryptoSystem.Controllers
 
         /// <summary>
         /// الحصول على سيناريوهات جاهزة للتجربة
+        /// Get ready-made scenarios for testing
         /// </summary>
         [HttpGet("scenarios")]
         public IActionResult GetScenarios()
@@ -158,6 +175,7 @@ namespace HybridCryptoSystem.Controllers
 
         /// <summary>
         /// تشفير باستخدام سيناريو محدد مسبقاً
+        /// Encrypt using a predefined scenario
         /// </summary>
         [HttpPost("encrypt-by-scenario")]
         public IActionResult EncryptByScenario([FromQuery] string scenarioName, [FromBody] string message)
@@ -168,6 +186,7 @@ namespace HybridCryptoSystem.Controllers
             if (scenario == null) return NotFound("Scenario not found.");
 
             // توليد المفاتيح (نفس المنطق السابق)
+            // Generate keys (same previous logic)
             var qrng = new SimulatedQrngSource();
             var quantumGen = new QuantumKeyGenerator(qrng);
             byte[] initialKey = quantumGen.GenerateInitialKey(_config.KeySize);
@@ -175,6 +194,7 @@ namespace HybridCryptoSystem.Controllers
             byte[] hybridKey = chaos.GenerateHybridKey(initialKey);
 
             // اتخاذ القرار باستخدام ONNX حصراً
+            // Make decision using ONNX exclusively
             var decision = _adaptiveController!.Decide(scenario.Context);
 
             var result = PerformEncryption(message, hybridKey, decision);

@@ -55,6 +55,8 @@ namespace HybridCryptoSystem.AdaptiveLayer
 
             try
             {
+                // تحويل سياق الأمان إلى متجه سمات بعد التطبيع
+                // Convert security context to feature vector after normalization
                 float[] features = context.ToFeatureVector();
                 var inputs = new List<NamedOnnxValue>
                 {
@@ -62,6 +64,8 @@ namespace HybridCryptoSystem.AdaptiveLayer
                         new DenseTensor<float>(features, new[] { 1, features.Length }))
                 };
 
+                // تنفيذ الاستدلال لمرة واحدة وإرجاع المخرجات
+                // Perform inference once and return outputs
                 using var results = _session.Run(inputs);
                 return ParseOutputs(results);
             }
@@ -74,6 +78,8 @@ namespace HybridCryptoSystem.AdaptiveLayer
 
         private AdaptiveDecision ParseOutputs(IDisposableReadOnlyCollection<DisposableNamedOnnxValue> results)
         {
+            // استخراج القيم الفعلية من النموذج
+            // Extract actual values from the model
             int engineType = 0; 
             int keyChoice = 0; 
             int chaosChoice = 1;
@@ -87,12 +93,14 @@ namespace HybridCryptoSystem.AdaptiveLayer
             if (engineTensor != null) engineType = ArgMax(engineTensor);
             if (keyTensor != null) keyChoice = ArgMax(keyTensor);
             if (chaosTensor != null) chaosChoice = ArgMax(chaosTensor) + 1; // 0,1,2,3 -> 1,2,3,4 layers
+            // 0,1,2,3 -> 1,2,3,4 layers
             if (kyberTensor != null) useKyber = ArgMax(kyberTensor) == 1;
 
             return new AdaptiveDecision
             {
                 EngineType = (EngineType)engineType,
-                KeyLength = keyChoice switch { 0 => 16, 1 => 24, _ => 32 },
+                KeyLength = keyChoice switch { 0 => 16, 1 => 24, _ => 32 }, // أحجام صحيحة: 128, 192, 256 بت
+                // Correct sizes: 128, 192, 256 bits
                 ChaosLayers = chaosChoice,
                 UseKyber = useKyber
             };

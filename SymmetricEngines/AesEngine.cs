@@ -8,6 +8,7 @@ namespace HybridCryptoSystem.SymmetricEngines
         public byte[] DeriveKey(byte[] baseKey, AdaptiveDecision decision)
         {
             // AES تدعم 16 أو 24 أو 32 بايت حصراً
+            // AES supports exactly 16, 24, or 32 bytes
             int validSize = decision.KeyLength switch {
                 <= 16 => 16,
                 <= 24 => 24,
@@ -25,10 +26,12 @@ namespace HybridCryptoSystem.SymmetricEngines
             aes.Mode = CipherMode.CBC;
             aes.Key = key;
             aes.GenerateIV(); // IV جديد لكل جلسة
+            // New IV for each session
 
             using var encryptor = aes.CreateEncryptor();
             byte[] cipher = encryptor.TransformFinalBlock(data, 0, data.Length);
             // نلحق الـ IV ببداية النص المشفر ليسهل فك التشفير لاحقاً
+            // Prepend IV to the ciphertext to ease later decryption
             return aes.IV.Concat(cipher).ToArray();
         }
 

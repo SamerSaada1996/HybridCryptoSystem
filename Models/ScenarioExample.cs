@@ -17,6 +17,7 @@ namespace HybridCryptoSystem.Models
             {
                 Name = "High Security (Critical)",
                 Description = "تهديد عالي وحساسية بيانات قصوى - يتطلب تشفير هجين و Kyber",
+                // High threat and maximum data sensitivity - requires hybrid encryption and Kyber
                 Context = SecurityContext.FromInputs(
                     throughputRequired: 200,
                     latencyTolerance: 100,
@@ -32,6 +33,7 @@ namespace HybridCryptoSystem.Models
             {
                 Name = "IOT Device (Low Power)",
                 Description = "جهاز موارد محدودة - يفضل استخدام ChaCha لتوفير الطاقة",
+                // Resource-constrained device - prefers ChaCha to save power
                 Context = SecurityContext.FromInputs(
                     throughputRequired: 50,
                     latencyTolerance: 200,
@@ -47,6 +49,7 @@ namespace HybridCryptoSystem.Models
             {
                 Name = "Standard Business",
                 Description = "ظروف عمل عادية - يستخدم AES بشكل افتراضي",
+                // Normal business conditions - uses AES by default
                 Context = SecurityContext.FromInputs(
                     throughputRequired: 500,
                     latencyTolerance: 50,
