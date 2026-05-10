@@ -10,42 +10,39 @@ namespace HybridCryptoSystem.Utils
     /// </summary>
     public static class EnvironmentMonitor
     {
-        private static bool _toggle = false;
-
         public static SecurityContext GetCurrentContext()
         {
-            _toggle = !_toggle; // التبديل بين حالتين في كل مرة تطلب فيها التشفير
+            // 1. قياس الشبكة الحقيقية (أو المحاكاة إذا لم تتوفر)
+            var network = MeasureRealNetwork();
+            var rand = new Random();
 
-            if (_toggle)
-            {
-                // سيناريو 1: تهديد عالي جداً (Critical)
-                Logger.Warning("!!! CRITICAL THREAT DETECTED BY MONITOR !!!");
-                return SecurityContext.FromInputs(
-                    throughputRequired: 100, 
-                    latencyTolerance: 10,  // لا يتحمل التأخير
-                    dataSensitivity: DataSensitivity.High,
-                    deviceCapability: DeviceCapability.HighPerformance,
-                    threatLevel: ThreatLevel.Critical,
-                    channelNoise: 0.01f,
-                    deviceCount: 2,
-                    historicalAttacks: 5
-                );
-            }
+            // 2. محاكاة "حدث أمني" عشوائي (Security Event)
+            bool isUnderAttack = rand.Next(0, 100) > 50; // احتمال 50% لوجود تهديد
+            
+            // 3. دمج البيانات الحقيقية مع العشوائية
+            int finalLatency = network.Latency + rand.Next(-10, 10); // إضافة تذبذب بسيط
+            int finalThroughput = network.Throughput + rand.Next(-50, 50);
+            
+            var threat = isUnderAttack ? ThreatLevel.Critical : (rand.Next(0, 10) > 7 ? ThreatLevel.Warning : ThreatLevel.Normal);
+            var sensitivity = isUnderAttack ? DataSensitivity.High : DataSensitivity.Medium;
+
+            if (isUnderAttack)
+                Logger.Warning(">>> DYNAMIC MONITOR: SECURITY BREACH SUSPECTED!");
             else
-            {
-                // سيناريو 2: حالة آمنة تماماً (Normal)
-                Logger.Success("System Status: Secure & Stable");
-                return SecurityContext.FromInputs(
-                    throughputRequired: 800,
-                    latencyTolerance: 150,
-                    dataSensitivity: DataSensitivity.Low,
-                    deviceCapability: DeviceCapability.Standard,
-                    threatLevel: ThreatLevel.Normal,
-                    channelNoise: 0.1f,
-                    deviceCount: 10,
-                    historicalAttacks: 0
-                );
-            }
+                Logger.Success(">>> DYNAMIC MONITOR: NETWORK STABLE");
+
+            Logger.Info($"Context: Latency={finalLatency}ms, Speed={finalThroughput}Mbps, Threat={threat}");
+
+            return SecurityContext.FromInputs(
+                throughputRequired: Math.Max(10, finalThroughput),
+                latencyTolerance: Math.Max(5, finalLatency),
+                dataSensitivity: sensitivity,
+                deviceCapability: GetDeviceCapability(),
+                threatLevel: threat,
+                channelNoise: (float)rand.NextDouble() * 0.15f,
+                deviceCount: network.IsSimulated ? rand.Next(1, 100) : GetDeviceCountOnNetwork(),
+                historicalAttacks: isUnderAttack ? rand.Next(5, 20) : rand.Next(0, 3)
+            );
         }
 
         private static (int Latency, int Throughput, bool IsSimulated) MeasureRealNetwork()
