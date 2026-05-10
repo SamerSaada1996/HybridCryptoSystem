@@ -55,7 +55,7 @@ namespace HybridCryptoSystem.AdaptiveLayer
             // محاكاة لنتائج النموذج (في التطبيق الحقيقي، استخدم المخرجات الفعلية)
             // هذا مثال مبسط
             int engineType = 0; // AES
-            int keyChoice = 0; // 32 bytes
+            int keyChoice = 2; // 32 bytes
             int chaosChoice = 2;
             int kyberChoice = 1;
 

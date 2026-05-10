@@ -1,0 +1,234 @@
+using HybridCryptoSystem.AdaptiveLayer;
+using HybridCryptoSystem.ChaosLayer;
+using HybridCryptoSystem.Models;
+using HybridCryptoSystem.PQCLayer;
+using HybridCryptoSystem.QuantumLayer;
+using HybridCryptoSystem.SymmetricEngines;
+using HybridCryptoSystem.Utils;
+using Microsoft.AspNetCore.Mvc;
+using System.Diagnostics;
+using System.Text;
+
+namespace HybridCryptoSystem.Controllers
+{
+    /// <summary>
+    /// Controller لعمليات التشفير وفك التشفير
+    /// </summary>
+    [ApiController]
+    [Route("api/[controller]")]
+    public class CryptoController : ControllerBase
+    {
+        private readonly ILogger<CryptoController> _logger;
+        private readonly Config _config;
+
+        public CryptoController(ILogger<CryptoController> logger, IConfiguration configuration)
+        {
+            _logger = logger;
+            _config = Config.Load("appsettings.json");
+        }
+
+        /// <summary>
+        /// تشفير نص باستخدام محرك محدد أو القرار التكيفي
+        /// </summary>
+        [HttpPost("encrypt")]
+        public IActionResult Encrypt([FromBody] EncryptionRequest request)
+        {
+            try
+            {
+                // توليد المفتاح الكمّي
+                var qrng = new SimulatedQrngSource();
+                var quantumGen = new QuantumKeyGenerator(qrng);
+                byte[] initialKey = quantumGen.GenerateInitialKey(_config.KeySize);
+
+                // المزج الفوضوي
+                var chaos = new ChaoticMixer(_config.ChaosSeeds.LogisticSeed,
+                                             _config.ChaosSeeds.HenonX,
+                                             _config.ChaosSeeds.HenonY);
+                byte[] hybridKey = chaos.GenerateHybridKey(initialKey);
+
+                // بناء سياق الأمان
+                var context = BuildSecurityContext(request.SecurityContext);
+
+                // اتخاذ القرار التكيفي
+                AdaptiveDecision decision = GetAdaptiveDecision(context);
+
+                // إذا طلب المستخدم محركاً محدداً، نستخدمه
+                if (!string.IsNullOrEmpty(request.EngineType) &&
+                    Enum.TryParse<EngineType>(request.EngineType, true, out var requestedEngine))
+                {
+                    decision = decision with { EngineType = requestedEngine };
+                }
+
+                // تنفيذ التشفير
+                var result = PerformEncryption(request.Message, hybridKey, decision);
+
+                return Ok(result);
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "Error during encryption");
+                return StatusCode(500, new { error = ex.Message });
+            }
+        }
+
+        /// <summary>
+        /// مقارنة جميع المحركات على نفس النص
+        /// </summary>
+        [HttpPost("compare")]
+        public IActionResult Compare([FromBody] EncryptionRequest request)
+        {
+            try
+            {
+                // توليد المفتاح الكمّي
+                var qrng = new SimulatedQrngSource();
+                var quantumGen = new QuantumKeyGenerator(qrng);
+                byte[] initialKey = quantumGen.GenerateInitialKey(_config.KeySize);
+
+                // المزج الفوضوي
+                var chaos = new ChaoticMixer(_config.ChaosSeeds.LogisticSeed,
+                                             _config.ChaosSeeds.HenonX,
+                                             _config.ChaosSeeds.HenonY);
+                byte[] hybridKey = chaos.GenerateHybridKey(initialKey);
+
+                // بناء سياق الأمان
+                var context = BuildSecurityContext(request.SecurityContext);
+
+                // اتخاذ القرار التكيفي
+                AdaptiveDecision decision = GetAdaptiveDecision(context);
+
+                // تجربة كل محرك
+                var results = new List<EncryptionResponse>();
+                var enginesToTest = new[] { EngineType.AES, EngineType.ChaCha, EngineType.Hybrid };
+
+                foreach (var engineType in enginesToTest)
+                {
+                    var engineDecision = decision with { EngineType = engineType };
+                    var result = PerformEncryption(request.Message, hybridKey, engineDecision);
+                    results.Add(result);
+                }
+
+                return Ok(new ComparisonResponse
+                {
+                    PlainText = request.Message,
+                    Results = results
+                });
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "Error during comparison");
+                return StatusCode(500, new { error = ex.Message });
+            }
+        }
+
+        /// <summary>
+        /// الحصول على معلومات حول النظام
+        /// </summary>
+        [HttpGet("info")]
+        public IActionResult GetInfo()
+        {
+            return Ok(new
+            {
+                supportedEngines = new[] { "AES", "ChaCha", "Hybrid" },
+                keySize = _config.KeySize,
+                hasAdaptiveModel = System.IO.File.Exists(_config.AdaptiveModelPath),
+                adaptiveModelPath = _config.AdaptiveModelPath
+            });
+        }
+
+        private SecurityContext BuildSecurityContext(SecurityContextRequest? request)
+        {
+            if (request == null)
+            {
+                return SecurityContext.FromInputs(
+                    throughputRequired: 750,
+                    latencyTolerance: 60,
+                    dataSensitivity: DataSensitivity.High,
+                    deviceCapability: DeviceCapability.Standard,
+                    threatLevel: ThreatLevel.Warning,
+                    channelNoise: 0.08f,
+                    deviceCount: 12,
+                    historicalAttacks: 2);
+            }
+
+            return SecurityContext.FromInputs(
+                throughputRequired: request.ThroughputRequired,
+                latencyTolerance: request.LatencyTolerance,
+                dataSensitivity: Enum.Parse<DataSensitivity>(request.DataSensitivity),
+                deviceCapability: Enum.Parse<DeviceCapability>(request.DeviceCapability),
+                threatLevel: Enum.Parse<ThreatLevel>(request.ThreatLevel),
+                channelNoise: request.ChannelNoise,
+                deviceCount: request.DeviceCount,
+                historicalAttacks: request.HistoricalAttacks);
+        }
+
+        private AdaptiveDecision GetAdaptiveDecision(SecurityContext context)
+        {
+            if (System.IO.File.Exists(_config.AdaptiveModelPath))
+            {
+                var adaptive = new AdaptiveController(_config.AdaptiveModelPath);
+                return adaptive.Decide(context);
+            }
+
+            return new AdaptiveDecision
+            {
+                EngineType = EngineType.AES,
+                KeyLength = 32,
+                ChaosLayers = 2,
+                UseKyber = true
+            };
+        }
+
+        private EncryptionResponse PerformEncryption(string message, byte[] hybridKey, AdaptiveDecision decision)
+        {
+            // إنشاء المحرك
+            ICryptoEngine engine = decision.EngineType switch
+            {
+                EngineType.AES => new AesEngine(),
+                EngineType.ChaCha => new ChaChaEngine(),
+                EngineType.Hybrid => new HybridEngine(),
+                _ => throw new InvalidOperationException("Unsupported engine.")
+            };
+
+            // اشتقاق المفتاح
+            byte[] derivedKey = engine.DeriveKey(hybridKey, decision);
+
+            // تطبيق Kyber إذا لزم
+            if (decision.UseKyber)
+            {
+                var kyber = new KyberWrapper();
+                var (ciphertext, sharedSecret) = kyber.Encapsulate();
+                derivedKey = KeyCombiner.Combine(derivedKey, sharedSecret);
+            }
+
+            // تحويل النص إلى بايتات
+            byte[] payload = Encoding.UTF8.GetBytes(message);
+
+            // التشفير
+            var encryptWatch = Stopwatch.StartNew();
+            byte[] encrypted = engine.Encrypt(payload, derivedKey);
+            encryptWatch.Stop();
+
+            // فك التشفير للتحقق
+            var decryptWatch = Stopwatch.StartNew();
+            byte[] decrypted = engine.Decrypt(encrypted, derivedKey);
+            decryptWatch.Stop();
+
+            string decryptedText = Encoding.UTF8.GetString(decrypted);
+            bool matches = payload.SequenceEqual(decrypted);
+
+            return new EncryptionResponse
+            {
+                PlainText = message,
+                CipherText = Convert.ToBase64String(encrypted),
+                DecryptedText = decryptedText,
+                EngineType = decision.EngineType.ToString(),
+                CipherLength = encrypted.Length,
+                EncryptionTimeMs = encryptWatch.ElapsedMilliseconds,
+                DecryptionTimeMs = decryptWatch.ElapsedMilliseconds,
+                Match = matches,
+                AdaptiveDecision = decision.ToString()
+            };
+        }
+    }
+}
+
