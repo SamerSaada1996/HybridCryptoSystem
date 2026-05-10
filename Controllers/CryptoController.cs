@@ -20,11 +20,18 @@ namespace HybridCryptoSystem.Controllers
     {
         private readonly ILogger<CryptoController> _logger;
         private readonly Config _config;
+        private static IAdaptiveController? _adaptiveController;
 
         public CryptoController(ILogger<CryptoController> logger, IConfiguration configuration)
         {
             _logger = logger;
             _config = Config.Load("appsettings.json");
+            
+            // تحميل النموذج لمرة واحدة فقط
+            if (_adaptiveController == null)
+            {
+                _adaptiveController = new AdaptiveController(_config.AdaptiveModelPath);
+            }
         }
 
         /// <summary>
@@ -131,8 +138,43 @@ namespace HybridCryptoSystem.Controllers
                 supportedEngines = new[] { "AES", "ChaCha", "Hybrid" },
                 keySize = _config.KeySize,
                 hasAdaptiveModel = System.IO.File.Exists(_config.AdaptiveModelPath),
-                adaptiveModelPath = _config.AdaptiveModelPath
+                adaptiveModelPath = _config.AdaptiveModelPath,
+                status = "ONNX Model is Active and managing decisions."
             });
+        }
+
+        /// <summary>
+        /// الحصول على سيناريوهات جاهزة للتجربة
+        /// </summary>
+        [HttpGet("scenarios")]
+        public IActionResult GetScenarios()
+        {
+            return Ok(PredefinedScenarios.GetScenarios());
+        }
+
+        /// <summary>
+        /// تشفير باستخدام سيناريو محدد مسبقاً
+        /// </summary>
+        [HttpPost("encrypt-by-scenario")]
+        public IActionResult EncryptByScenario([FromQuery] string scenarioName, [FromBody] string message)
+        {
+            var scenario = PredefinedScenarios.GetScenarios()
+                .FirstOrDefault(s => s.Name.Equals(scenarioName, StringComparison.OrdinalIgnoreCase));
+
+            if (scenario == null) return NotFound("Scenario not found.");
+
+            // توليد المفاتيح (نفس المنطق السابق)
+            var qrng = new SimulatedQrngSource();
+            var quantumGen = new QuantumKeyGenerator(qrng);
+            byte[] initialKey = quantumGen.GenerateInitialKey(_config.KeySize);
+            var chaos = new ChaoticMixer(_config.ChaosSeeds.LogisticSeed, _config.ChaosSeeds.HenonX, _config.ChaosSeeds.HenonY);
+            byte[] hybridKey = chaos.GenerateHybridKey(initialKey);
+
+            // اتخاذ القرار باستخدام ONNX حصراً
+            var decision = _adaptiveController!.Decide(scenario.Context);
+
+            var result = PerformEncryption(message, hybridKey, decision);
+            return Ok(new { scenario = scenario.Name, result });
         }
 
         private SecurityContext BuildSecurityContext(SecurityContextRequest? request)
@@ -163,19 +205,7 @@ namespace HybridCryptoSystem.Controllers
 
         private AdaptiveDecision GetAdaptiveDecision(SecurityContext context)
         {
-            if (System.IO.File.Exists(_config.AdaptiveModelPath))
-            {
-                var adaptive = new AdaptiveController(_config.AdaptiveModelPath);
-                return adaptive.Decide(context);
-            }
-
-            return new AdaptiveDecision
-            {
-                EngineType = EngineType.AES,
-                KeyLength = 32,
-                ChaosLayers = 2,
-                UseKyber = true
-            };
+            return _adaptiveController!.Decide(context);
         }
 
         private EncryptionResponse PerformEncryption(string message, byte[] hybridKey, AdaptiveDecision decision)

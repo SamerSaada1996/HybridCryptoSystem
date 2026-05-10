@@ -4,20 +4,45 @@ using HybridCryptoSystem.Utils;
 
 namespace HybridCryptoSystem.AdaptiveLayer
 {
-    public class AdaptiveController
+    public interface IAdaptiveController
     {
-        private readonly InferenceSession? _session;
+        AdaptiveDecision Decide(SecurityContext context);
+    }
+
+    public class AdaptiveController : IAdaptiveController
+    {
+        private static InferenceSession? _session;
+        private static readonly object _lock = new object();
 
         public AdaptiveController(string onnxPath)
         {
-            if (File.Exists(onnxPath))
+            InitializeSession(onnxPath);
+        }
+
+        private void InitializeSession(string onnxPath)
+        {
+            if (_session != null) return;
+
+            lock (_lock)
             {
-                // تحميل نموذج ONNX لمرة واحدة لاستخدامه في كل القرارات
-                _session = new InferenceSession(onnxPath);
-            }
-            else
-            {
-                Logger.Info($"ONNX model not found at {onnxPath}, will use default decisions.");
+                if (_session != null) return;
+
+                if (File.Exists(onnxPath))
+                {
+                    try
+                    {
+                        _session = new InferenceSession(onnxPath);
+                        Logger.Info($"ONNX model loaded successfully from {onnxPath}");
+                    }
+                    catch (Exception ex)
+                    {
+                        Logger.Error($"Failed to load ONNX model: {ex.Message}");
+                    }
+                }
+                else
+                {
+                    Logger.Warning($"ONNX model not found at {onnxPath}, system will use default logic.");
+                }
             }
         }
 
@@ -25,63 +50,63 @@ namespace HybridCryptoSystem.AdaptiveLayer
         {
             if (_session == null)
             {
-                // قرار افتراضي عند عدم وجود نموذج
-                return new AdaptiveDecision
-                {
-                    EngineType = EngineType.AES,
-                    KeyLength = 32,
-                    ChaosLayers = 2,
-                    UseKyber = context.Threat != ThreatLevel.Normal
-                };
+                return GetDefaultDecision(context);
             }
 
-            // تحويل سياق الأمان إلى متجه سمات بعد التطبيع
-            float[] features = context.ToFeatureVector();
-            var inputs = new List<NamedOnnxValue>
+            try
             {
+                float[] features = context.ToFeatureVector();
+                var inputs = new List<NamedOnnxValue>
+                {
+                    NamedOnnxValue.CreateFromTensor("input",
+                        new DenseTensor<float>(features, new[] { 1, features.Length }))
+                };
 
-                NamedOnnxValue.CreateFromTensor("input",
-                    new DenseTensor<float>(features, new[] { 1, features.Length }))
-            };
-            // تنفيذ الاستدلال لمرة واحدة وإرجاع المخرجات
-            using var results = _session.Run(inputs);
-
-            // using IDisposableReadOnlyCollection<DisposableNamedOnnxValue> results = _session.Run(inputs);
-            return ParseOutputs(results);
+                using var results = _session.Run(inputs);
+                return ParseOutputs(results);
+            }
+            catch (Exception ex)
+            {
+                Logger.Error($"Inference error: {ex.Message}");
+                return GetDefaultDecision(context);
+            }
         }
 
         private AdaptiveDecision ParseOutputs(IDisposableReadOnlyCollection<DisposableNamedOnnxValue> results)
         {
-            // محاكاة لنتائج النموذج (في التطبيق الحقيقي، استخدم المخرجات الفعلية)
-            // هذا مثال مبسط
-            int engineType = 0; // AES
-            int keyChoice = 2; // 32 bytes
-            int chaosChoice = 2;
-            int kyberChoice = 1;
+            // استخراج القيم الفعلية من النموذج
+            int engineType = 0; 
+            int keyChoice = 0; 
+            int chaosChoice = 1;
+            bool useKyber = false;
 
-            try
-            {
-                var engineTensor = results.FirstOrDefault(r => r.Name == "engine_out");
-                var keyTensor = results.FirstOrDefault(r => r.Name == "key_out");
-                var chaosTensor = results.FirstOrDefault(r => r.Name == "chaos_out");
-                var kyberTensor = results.FirstOrDefault(r => r.Name == "kyber_out");
+            var engineTensor = results.FirstOrDefault(r => r.Name == "engine_out")?.Value as Tensor<float>;
+            var keyTensor = results.FirstOrDefault(r => r.Name == "key_out")?.Value as Tensor<float>;
+            var chaosTensor = results.FirstOrDefault(r => r.Name == "chaos_out")?.Value as Tensor<float>;
+            var kyberTensor = results.FirstOrDefault(r => r.Name == "kyber_out")?.Value as Tensor<float>;
 
-                if (engineTensor?.Value is Tensor<float> e) engineType = ArgMax(e);
-                if (keyTensor?.Value is Tensor<float> k) keyChoice = ArgMax(k);
-                if (chaosTensor?.Value is Tensor<float> c) chaosChoice = ArgMax(c);
-                if (kyberTensor?.Value is Tensor<float> ky) kyberChoice = ArgMax(ky);
-            }
-            catch
-            {
-                // في حالة الخطأ، استخدم القيم الافتراضية
-            }
+            if (engineTensor != null) engineType = ArgMax(engineTensor);
+            if (keyTensor != null) keyChoice = ArgMax(keyTensor);
+            if (chaosTensor != null) chaosChoice = ArgMax(chaosTensor) + 1; // 0,1,2,3 -> 1,2,3,4 layers
+            if (kyberTensor != null) useKyber = ArgMax(kyberTensor) == 1;
 
             return new AdaptiveDecision
             {
                 EngineType = (EngineType)engineType,
                 KeyLength = keyChoice switch { 0 => 32, 1 => 48, _ => 64 },
                 ChaosLayers = chaosChoice,
-                UseKyber = kyberChoice == 1
+                UseKyber = useKyber
+            };
+        }
+
+        private AdaptiveDecision GetDefaultDecision(SecurityContext context)
+        {
+            return new AdaptiveDecision
+            {
+                EngineType = context.Threat == ThreatLevel.Critical ? EngineType.Hybrid : EngineType.AES,
+                KeyLength = context.Sensitivity == DataSensitivity.High ? 64 : 32,
+                ChaosLayers = (int)context.Threat + 1,
+                UseKyber = context.Threat != ThreatLevel.Normal
             };
         }
 
